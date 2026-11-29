@@ -5,7 +5,7 @@ from typing import override
 from zoneinfo import ZoneInfo
 
 from lib.hand_parsers.parent_hand_parser import ParentHandParser
-from lib.models import SPEC_VERSION, ActionName, BetType, GameType
+from lib.models.parse_models import SPEC_VERSION, ActionName, BetType, GameType
 
 ALLIN_SUFFIX = r"(?P<allin> and is all[- ]in)?"
 

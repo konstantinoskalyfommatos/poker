@@ -8,6 +8,10 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, PlainSerializer, model_validator
 
+
+# ----- HAND PARSING -----
+
+
 SPEC_VERSION = "1.4.9"
 
 Street = Literal["Preflop", "Flop", "Turn", "River", "Showdown"]
