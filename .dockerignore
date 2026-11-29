@@ -1,0 +1,7 @@
+# Build context is the repo root, so keep caches and local data out of it.
+.git
+**/__pycache__
+.venv
+storage
+node_modules
+.tooling

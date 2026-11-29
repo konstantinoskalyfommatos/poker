@@ -34,12 +34,28 @@ backend/
 │           └── pokerstars.py         # PokerStars site constants + split_hands
 └── tests/
     └── samples/              # sample hand histories from other sites (no tests yet)
-frontend/                     # web UI (placeholder, nothing here yet)
+frontend/                     # web UI: React 19 + TypeScript + Vite + Tailwind v4
+├── src/
+│   ├── api/                  # types.ts (API shapes), client.ts (fetch), useApi.ts (hook)
+│   ├── lib/                  # format.ts (all display formatting), filters.ts (URL filters)
+│   ├── components/
+│   │   ├── ui/               # reusable primitives: Card, DataTable, MoneyText, fields...
+│   │   ├── layout/           # Layout (the only place with page colours) + NavBar
+│   │   ├── hands/            # dashboard + hands panels and their views
+│   │   ├── players/          # players list + player detail panels and their views
+│   │   ├── hero/             # hero results, graph, sessions, leaks
+│   │   └── sites/            # SitePicker: the /sites-backed dropdown used by filters
+│   ├── pages/                # one file per route; layout only, never fetch
+│   ├── App.tsx               # <Routes>
+│   └── main.tsx              # createRoot + BrowserRouter
+├── Dockerfile                # node build stage -> nginx static stage
+├── nginx.conf                # SPA fallback + /api proxy to backend:8000
+└── package-lock.json         # committed: npm ci needs it
 storage/                      # git-ignored; mounted at /storage
 ├── <site>/                   # raw hand history files, one folder per site
 ├── poker.sqlite              # database, created at runtime
 └── logs/app.log              # rotating log file, created when SAVE_LOGS=1
-docker-compose.yaml           # backend service, mounts ./storage at /storage
+docker-compose.yaml           # backend + frontend services; "dev" profile for hot reload
 pyproject.toml                # dependencies + pytest config
 uv.lock                       # locked dependency versions, keep in sync with pyproject.toml
 .env / .env.example           # HERO_<SITE>, SAVE_LOGS, LOG_TIMEZONE; read by config.py
@@ -82,3 +98,15 @@ LOGGER = Logger(__name__)
 
 `docker compose up -d` then `docker compose exec backend python -m uvicorn api:app --host 0.0.0.0 --port 8000`.
 Port 8000 is published by `docker-compose.yaml`; `/docs` serves the generated OpenAPI UI.
+
+# Running the frontend
+
+- `docker compose up -d --build` builds the UI into nginx and serves it at http://localhost:3000; `/api` is proxied to `backend:8000`.
+- Hot reload: `docker compose --profile dev up frontend-dev` serves it at http://localhost:5173 (Vite proxies `/api` to the backend).
+- `npm run build` runs inside the image; never build on the host.
+
+# Frontend rules
+
+- **Pages never fetch.** A page is a `PageHeader` plus panels. Each panel owns exactly one `useApi` call and renders `Spinner` / `ErrorNotice` / one pure view; views take props only.
+- **Filters live in the URL.** Read and write them through `lib/filters.ts` (`useUrlQuery`, `toApiFilters`), never component state, so links are shareable and the back button works. The one exception is the filter bar's draft: `HandFilters` holds the values being edited and writes them in one go when its button is pressed, so a request never fires per keystroke.
+- Tailwind only: no `.css` files besides `index.css`, no `style={{ }}`, no CSS modules. All display formatting goes through `lib/format.ts`.
