@@ -19,12 +19,15 @@ Follow these conventions when writing or editing Python in this repo:
 backend/
 ├── Dockerfile                # python 3.13 + uv; PYTHONPATH=/home/backend/src
 ├── src/                      # import root; all importable code lives here
+│   ├── api.py                # FastAPI app: the analysis endpoints
 │   ├── sync.py               # /storage -> database import script
 │   └── lib/
 │       ├── config.py         # env-backed constants: HERO_<SITE> map, log timezone/path
 │       ├── logger.py         # Logger class: coloured console output, optional rotating file
-│       ├── models.py         # pydantic models of the Open Hand History spec
-│       ├── sqlite_helper.py  # sqlite storage helper (work in progress)
+│       ├── models/
+│       │   ├── api_models.py    # request/response models of the HTTP API
+│       │   └── parse_models.py  # pydantic models of the Open Hand History spec
+│       ├── sqlite_helper.py   # SQLiteHelper: schema, views, queries, writes, API reads
 │       └── hand_parsers/
 │           ├── __init__.py           # SITE_TO_PARSER_MAP: site -> parser class registry
 │           ├── parent_hand_parser.py # abstract parent; shared parsing flow and helpers
@@ -44,8 +47,11 @@ README.md
 AGENTS.md                     # this file
 ```
 
-- `models.py` mirrors https://hh-specs.handhistory.org (version in `SPEC_VERSION`). Change it only together with that spec.
-- One parser per site in `backend/src/lib/hand_parsers/`: a `ParentHandParser` subclass that provides the site's regexes/constants and `split_hands`; register it in `hand_parsers/__init__.py`'s `SITE_TO_PARSER_MAP` under the same key as its `HERO_<SITE>` env var and `storage/` folder. Site specific text handling stays in that module, anything shared goes to `parent_hand_parser.py` or `models.py`.
+- `parse_models.py` mirrors https://hh-specs.handhistory.org (version in `SPEC_VERSION`). Change it only together with that spec.
+- **All SQL lives in `sqlite_helper.py`.** `api.py` holds only HTTP concerns (routes, 404s, query validation); `SQLiteHelper` holds the connection, the schema, the writes and, under its `# ----- API -----` marker, every read the endpoints use. Never write SQL in a route: add a method to the class and call it.
+- `hand_player_streets` and `hand_player_stats` are views, rebuilt on every `SQLiteHelper()` start: they turn action rows into per player numbers, so every endpoint filters the same way. The API opens its connections with `create_schema=False`; only the app lifespan and `sync.py` build the schema.
+- Money is derived, never stored: `invested` comes from the action amounts (a `Raise` records the total it raises to, and the uncalled part of the biggest contribution is returned), `net` is `player_wins` minus `invested`. Anything that touches this belongs in the view, with a check that the streets still add up to `pots.amount`.
+- One parser per site in `backend/src/lib/hand_parsers/`: a `ParentHandParser` subclass that provides the site's regexes/constants and `split_hands`; register it in `hand_parsers/__init__.py`'s `SITE_TO_PARSER_MAP` under the same key as its `HERO_<SITE>` env var and `storage/` folder. Site specific text handling stays in that module, anything shared goes to `parent_hand_parser.py` or `parse_models.py`.
 - `storage/` holds real hand histories (git-ignored) and is mounted at `/storage`, where `SQLiteHelper` keeps `poker.sqlite` and `Logger` keeps its rotating file at `/storage/logs/app.log`.
 - Use `pysqlite3` (`import pysqlite3 as sqlite3`), not the stdlib `sqlite3`.
 
@@ -71,3 +77,8 @@ LOGGER = Logger(__name__)
 - **Always run Python in the container**, never with `.venv/bin/python` on the host:
   `docker compose up -d` then `docker compose exec backend python ...`
   (imports work there because the image sets `PYTHONPATH=/home/backend/src`).
+
+# Running the API
+
+`docker compose up -d` then `docker compose exec backend python -m uvicorn api:app --host 0.0.0.0 --port 8000`.
+Port 8000 is published by `docker-compose.yaml`; `/docs` serves the generated OpenAPI UI.
