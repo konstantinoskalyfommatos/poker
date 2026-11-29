@@ -15,7 +15,8 @@ class PokerstarsHandParser(ParentHandParser):
 
     SITE_NAME = "PokerStars"
     INTERNAL_VERSION = SPEC_VERSION  # PokerStars prints no version, so we mirror the spec
-    # PokerStars prints the bracketed server time in Eastern Time
+    # PokerStars prints the bracketed server time in Eastern Time, regardless of
+    # the player's location. This is site data, not an app display setting.
     SERVER_TIMEZONE = ZoneInfo("America/New_York")
     DATE_FORMAT = "%Y/%m/%d %H:%M:%S"
 
