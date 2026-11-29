@@ -1,7 +1,7 @@
 """SQLite storage for parsed hand histories."""
 
 import json
-from pathlib import Path
+from typing import Literal
 
 import pysqlite3 as sqlite3
 
@@ -132,14 +132,14 @@ class SQLiteHelper:
         self.conn.executescript(self.SCHEMA)
 
     def import_file(
-        self, 
-        hand_histories,
-        text,
-        file_size,
-        filename: Path
-    ):
+        self,
+        hand_histories: list[HandHistory],
+        text: str,
+        file_size: int,
+        filename: str,
+    ) -> None:
         """Import data from the file to the relational db."""
-        if self._is_already_imported(filename, file_size):
+        if self.get_file_state(filename, file_size) == "unchanged":
             return
         for hand_history in hand_histories:
             self.save_hand(hand_history)
@@ -280,12 +280,16 @@ class SQLiteHelper:
         conn.execute("PRAGMA foreign_keys = ON")
         return conn
 
-    def _is_already_imported(self, filename: str, file_size: int) -> bool:
-        """Check whether this exact file version was already imported."""
+    def get_file_state(
+        self, filename: str, file_size: int
+    ) -> Literal["new", "changed", "unchanged"]:
+        """Compare a file against the database: new, changed or unchanged."""
         row = self.conn.execute(
             "SELECT bytes FROM source_files WHERE filename = ?", (filename,)
         ).fetchone()
-        return row is not None and row[0] == file_size
+        if row is None:
+            return "new"
+        return "unchanged" if row[0] == file_size else "changed"
 
     def _insert_hand(self, hand: Hand) -> int:
         """Insert the hand row and return its id."""
