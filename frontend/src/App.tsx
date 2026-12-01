@@ -14,7 +14,7 @@ export function App() {
         <Route path="/" element={<DashboardPage />} />
         <Route path="/hands" element={<HandsPage />} />
         <Route path="/players" element={<PlayersPage />} />
-        <Route path="/players/:playerId" element={<PlayerPage />} />
+        <Route path="/players/:site/:name" element={<PlayerPage />} />
         <Route path="/hero" element={<HeroPage />} />
         <Route path="/hero/:site" element={<HeroPage />} />
         <Route

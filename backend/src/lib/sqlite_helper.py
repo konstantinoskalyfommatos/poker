@@ -8,18 +8,18 @@ from typing import Literal
 
 import pysqlite3 as sqlite3
 
+from lib.config import SITE_TO_HERO_MAP
 from lib.models.api_models import (
     GraphPoint,
     HandSummary,
     LeakRow,
     Leaks,
-    Matchup,
     PlayerHand,
     PlayerStats,
     PlayerSummary,
     PositionStats,
+    PreflopGrid,
     PreflopGridCell,
-    Results,
     Session,
     ShowdownHand,
     SiteSummary,
@@ -458,6 +458,9 @@ class SQLiteHelper:
         "game_type": "game_type = :game_type",
     }
 
+    # Seat order, first to act to last, for whenever positions are listed.
+    POSITION_ORDER = ("UTG", "UTG+1", "UTG+2", "MP", "HJ", "CO", "BTN", "SB", "BB")
+
     TIME_BUCKETS = {
         "day": "substr(start_date_utc, 1, 10)",
         "week": "strftime('%Y-W%W', start_date_utc)",
@@ -493,16 +496,6 @@ class SQLiteHelper:
     {where}
     """
 
-    RESULT_SQL = """
-    SELECT
-        COUNT(*) AS hands,
-        COALESCE(SUM(net), 0) AS net,
-        COALESCE(SUM(net_bb), 0) AS net_bb,
-        COALESCE(SUM(net_bb * net_bb), 0) AS net_bb_squared
-    FROM hand_player_stats
-    {where}
-    """
-
     PLAYER_SQL = """
     SELECT
         p.id AS player_id,
@@ -512,7 +505,8 @@ class SQLiteHelper:
         MIN(v.start_date_utc) AS first_hand,
         MAX(v.start_date_utc) AS last_hand,
         COALESCE(SUM(v.net), 0) AS net,
-        COALESCE(SUM(v.net_bb), 0) AS net_bb
+        COALESCE(SUM(v.net_bb), 0) AS net_bb,
+        COALESCE(SUM(v.net_bb * v.net_bb), 0) AS net_bb_squared
     FROM hand_player_stats v
     JOIN players p ON p.id = v.player_id
     {where}
@@ -797,6 +791,13 @@ class SQLiteHelper:
         return f"WHERE {' AND '.join(conditions)}", params
 
     @staticmethod
+    def _get_position_rank(position: str) -> int:
+        """Sort key that lists positions from first to act to last."""
+        if position in SQLiteHelper.POSITION_ORDER:
+            return SQLiteHelper.POSITION_ORDER.index(position)
+        return len(SQLiteHelper.POSITION_ORDER)
+
+    @staticmethod
     def _add_condition(where: str, condition: str) -> str:
         """Add one more condition to a WHERE clause that may still be empty."""
         return f"{where} AND {condition}" if where else f"WHERE {condition}"
@@ -844,17 +845,36 @@ class SQLiteHelper:
     @staticmethod
     def _build_player_summary(row: sqlite3.Row) -> PlayerSummary:
         """Turn one row of PLAYER_SQL into the player model."""
+        hands = row["hands"]
+        confidence_low, confidence_high = SQLiteHelper._get_confidence_interval(
+            hands, row["net_bb"], row["net_bb_squared"]
+        )
         return PlayerSummary(
             player_id=row["player_id"],
             site_name=row["site_name"],
             name=row["name"],
-            hands=row["hands"],
+            hands=hands,
             first_hand=datetime.fromisoformat(row["first_hand"]),
             last_hand=datetime.fromisoformat(row["last_hand"]),
             net=round(row["net"], 2),
             net_bb=round(row["net_bb"], 2),
-            net_bb_per_100=round(100 * row["net_bb"] / row["hands"], 1),
+            net_bb_per_100=round(100 * row["net_bb"] / hands, 1) if hands else 0.0,
+            confidence_low=confidence_low,
+            confidence_high=confidence_high,
+            is_hero=SITE_TO_HERO_MAP.get(row["site_name"].lower()) == row["name"],
         )
+
+    @staticmethod
+    def _get_confidence_interval(
+        hands: int, net_bb: float, net_bb_squared: float
+    ) -> tuple[float | None, float | None]:
+        """Return the 95% interval of bb/100, or None for fewer than two hands."""
+        if hands < 2:
+            return None, None
+        mean = net_bb / hands
+        variance = (net_bb_squared - hands * mean**2) / (hands - 1)
+        error = 1.96 * math.sqrt(max(variance, 0.0) / hands)
+        return round(100 * (mean - error), 1), round(100 * (mean + error), 1)
 
     @staticmethod
     def _build_hand_summary(row: sqlite3.Row) -> HandSummary:
@@ -944,23 +964,15 @@ class SQLiteHelper:
         ).fetchall()
         return [self._build_player_summary(row) for row in rows]
 
-    def get_player(self, player_id: int) -> PlayerSummary | None:
-        """Return one player, or None when the id is unknown."""
+    def get_player(self, site_name: str, name: str) -> PlayerSummary | None:
+        """Return one player by site and name, or None when they are unknown."""
         row = self.conn.execute(
-            self.PLAYER_SQL.format(where="WHERE v.player_id = :player_id"),
-            {"player_id": player_id},
+            self.PLAYER_SQL.format(
+                where="WHERE lower(p.site_name) = lower(:site_name) AND p.name = :name"
+            ),
+            {"site_name": site_name, "name": name},
         ).fetchone()
         return self._build_player_summary(row) if row else None
-
-    def find_player_id(
-        self, site_name: str, name: str
-    ) -> int | None:
-        """Return the id of the player with this site and name."""
-        row = self.conn.execute(
-            "SELECT id FROM players WHERE lower(site_name) = lower(?) AND name = ?",
-            (site_name, name),
-        ).fetchone()
-        return row["id"] if row else None
 
     def count_hands(self) -> int:
         """Return how many hands the database holds."""
@@ -1083,34 +1095,6 @@ class SQLiteHelper:
             for row in rows
         ]
 
-    def get_results(
-        self, player_id: int, filters: StatsFilter
-    ) -> Results:
-        """Return a player's profit with the confidence interval of the sample."""
-        where, params = self._build_where(filters, "player_id", player_id)
-        row = self.conn.execute(self.RESULT_SQL.format(where=where), params).fetchone()
-        hands = row["hands"]
-        if hands < 2:
-            return Results(
-                hands=hands,
-                net=round(row["net"], 2),
-                net_bb=round(row["net_bb"], 2),
-                net_bb_per_100=round(100 * row["net_bb"] / hands, 1) if hands else 0.0,
-                confidence_low=None,
-                confidence_high=None,
-            )
-        mean = row["net_bb"] / hands
-        variance = (row["net_bb_squared"] - hands * mean**2) / (hands - 1)
-        error = 1.96 * math.sqrt(max(variance, 0.0) / hands)
-        return Results(
-            hands=hands,
-            net=round(row["net"], 2),
-            net_bb=round(row["net_bb"], 2),
-            net_bb_per_100=round(100 * mean, 1),
-            confidence_low=round(100 * (mean - error), 1),
-            confidence_high=round(100 * (mean + error), 1),
-        )
-
     def get_sessions(
         self,
         player_id: int,
@@ -1216,36 +1200,6 @@ class SQLiteHelper:
             by_stakes=grouped("big_blind_amount"),
         )
 
-    def get_matchup(
-        self,
-        hero_id: int,
-        villain_id: int,
-        filters: StatsFilter,
-    ) -> Matchup:
-        """Return how a villain plays in the hands the hero also played."""
-        hero_where, hero_params = self._build_where(filters, "hero_id", hero_id)
-        villain_where, villain_params = self._build_where(
-            filters, "villain_id", villain_id
-        )
-        hero_hands = f"hand_id IN (SELECT hand_id FROM hand_player_stats {hero_where})"
-        villain_hands = (
-            f"hand_id IN (SELECT hand_id FROM hand_player_stats {villain_where})"
-        )
-        row = self.conn.execute(
-            self.STATS_SQL.format(where=f"{villain_where} AND {hero_hands}"),
-            {**villain_params, **hero_params},
-        ).fetchone()
-        result = self.conn.execute(
-            self.RESULT_SQL.format(where=f"{hero_where} AND {villain_hands}"),
-            {**hero_params, **villain_params},
-        ).fetchone()
-        return Matchup(
-            hands=result["hands"],
-            hero_net=round(result["net"], 2),
-            hero_net_bb=round(result["net_bb"], 2),
-            villain=self._build_player_stats(row),
-        )
-
     def get_hands(
         self,
         filters: StatsFilter,
@@ -1348,36 +1302,53 @@ class SQLiteHelper:
         ]
 
     def get_preflop_grid(
-        self, player_id: int, filters: StatsFilter
-    ) -> list[PreflopGridCell]:
-        """Return the 13x13 starting hand grid of a player who has hole cards."""
+        self, player_id: int, filters: StatsFilter, position: str | None = None
+    ) -> PreflopGrid:
+        """Return the 13x13 starting hand grid, using showdown cards when needed."""
         where, params = self._build_where(filters, "player_id", player_id, prefix="v.")
+        # Only the hero has "Dealt Cards"; everyone else shows hole cards at showdown.
+        where = self._add_condition(
+            where, "COALESCE(dealt.cards, shown.cards) IS NOT NULL"
+        )
         rows = self.conn.execute(
             f"""
-            SELECT a.cards, v.net_bb
+            SELECT COALESCE(dealt.cards, shown.cards) AS cards, v.position, v.net_bb
             FROM hand_player_stats v
-            JOIN actions a
-                ON a.hand_player_id = v.hand_player_id AND a.action = 'Dealt Cards'
+            LEFT JOIN actions dealt
+                ON dealt.hand_player_id = v.hand_player_id
+               AND dealt.action = 'Dealt Cards'
+            LEFT JOIN actions shown
+                ON shown.hand_player_id = v.hand_player_id
+               AND shown.action = 'Shows Cards'
             {where}
             """,
             params,
         ).fetchall()
+        # Every position the player sat in, so the grid can be split one seat at a time.
+        positions = sorted(
+            {row["position"] for row in rows}, key=self._get_position_rank
+        )
         cells: dict[str, list[float]] = {}
         for row in rows:
+            if position is not None and row["position"] != position:
+                continue
             cell = self._get_preflop_cell(row["cards"])
             if cell is not None:
                 cells.setdefault(cell, []).append(row["net_bb"])
-        return sorted(
-            (
-                PreflopGridCell(
-                    cell=cell,
-                    hands=len(values),
-                    net_bb=round(sum(values), 2),
-                    net_bb_per_100=round(100 * sum(values) / len(values), 1),
-                )
-                for cell, values in cells.items()
+        return PreflopGrid(
+            positions=positions,
+            cells=sorted(
+                (
+                    PreflopGridCell(
+                        cell=cell,
+                        hands=len(values),
+                        net_bb=round(sum(values), 2),
+                        net_bb_per_100=round(100 * sum(values) / len(values), 1),
+                    )
+                    for cell, values in cells.items()
+                ),
+                key=lambda grid_cell: grid_cell.cell,
             ),
-            key=lambda grid_cell: grid_cell.cell,
         )
 
     def get_hand(

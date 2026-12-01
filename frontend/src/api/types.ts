@@ -67,6 +67,9 @@ export interface PlayerSummary {
   net: number;
   net_bb: number;
   net_bb_per_100: number;
+  confidence_low: number | null;
+  confidence_high: number | null;
+  is_hero: boolean;
 }
 
 export interface HandSummary {
@@ -105,13 +108,9 @@ export interface PreflopGridCell {
   net_bb_per_100: number;
 }
 
-export interface Results {
-  hands: number;
-  net: number;
-  net_bb: number;
-  net_bb_per_100: number;
-  confidence_low: number | null;
-  confidence_high: number | null;
+export interface PreflopGridData {
+  positions: string[];
+  cells: PreflopGridCell[];
 }
 
 export interface Session {
@@ -139,13 +138,6 @@ export interface LeakRow {
 export interface Leaks {
   by_position: LeakRow[];
   by_stakes: LeakRow[];
-}
-
-export interface Matchup {
-  hands: number;
-  hero_net: number;
-  hero_net_bb: number;
-  villain: PlayerStats;
 }
 
 export interface Health {

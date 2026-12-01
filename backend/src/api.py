@@ -11,13 +11,11 @@ from lib.models.api_models import (
     GraphPoint,
     HandSummary,
     Leaks,
-    Matchup,
     PlayerHand,
     PlayerStats,
     PlayerSummary,
     PositionStats,
-    PreflopGridCell,
-    Results,
+    PreflopGrid,
     Session,
     ShowdownHand,
     SiteSummary,
@@ -57,28 +55,16 @@ Database = Annotated[SQLiteHelper, Depends(get_database)]
 Filters = Annotated[StatsFilter, Query()]
 
 
-def get_player_or_404(database: SQLiteHelper, player_id: int) -> PlayerSummary:
-    """Return a player or stop with a 404."""
-    player = database.get_player(player_id)
+def get_player_or_404(
+    database: SQLiteHelper, site_name: str, name: str
+) -> PlayerSummary:
+    """Return a player by site and name, or stop with a 404."""
+    player = database.get_player(site_name, name)
     if player is None:
-        raise HTTPException(status_code=404, detail=f"No player {player_id}.")
+        raise HTTPException(
+            status_code=404, detail=f"No player '{name}' on '{site_name}'."
+        )
     return player
-
-
-def get_hero_or_404(database: SQLiteHelper, site: str) -> PlayerSummary:
-    """Return the hero of a site, using the HERO_<SITE> environment variables."""
-    hero_name = SITE_TO_HERO_MAP.get(site.lower())
-    if hero_name is None:
-        raise HTTPException(
-            status_code=404,
-            detail=f"No hero configured for '{site}'. Set HERO_{site.upper()}.",
-        )
-    player_id = database.find_player_id(site, hero_name)
-    if player_id is None:
-        raise HTTPException(
-            status_code=404, detail=f"No hands found for '{hero_name}' on '{site}'."
-        )
-    return get_player_or_404(database, player_id)
 
 
 # ----- META -----
@@ -144,139 +130,143 @@ def get_players(
     )
 
 
-@app.get("/players/{player_id}")
-def get_player(database: Database, player_id: int) -> PlayerSummary:
+@app.get("/players/{site_name}/{name}")
+def get_player(database: Database, site_name: str, name: str) -> PlayerSummary:
     """Return one player and their overall result."""
-    return get_player_or_404(database, player_id)
+    return get_player_or_404(database, site_name, name)
 
 
-@app.get("/players/{player_id}/stats")
+@app.get("/players/{site_name}/{name}/stats")
 def get_player_stats(
-    database: Database, player_id: int, filters: Filters
+    database: Database, site_name: str, name: str, filters: Filters
 ) -> PlayerStats:
     """Return the preflop, postflop and showdown stats of one player."""
-    get_player_or_404(database, player_id)
-    return database.get_player_stats(player_id, filters)
+    player = get_player_or_404(database, site_name, name)
+    return database.get_player_stats(player.player_id, filters)
 
 
-@app.get("/players/{player_id}/stats/position")
+@app.get("/players/{site_name}/{name}/stats/position")
 def get_position_stats(
-    database: Database, player_id: int, filters: Filters
+    database: Database, site_name: str, name: str, filters: Filters
 ) -> list[PositionStats]:
     """Return one player's stats split by position."""
-    get_player_or_404(database, player_id)
-    return database.get_position_stats(player_id, filters)
+    player = get_player_or_404(database, site_name, name)
+    return database.get_position_stats(player.player_id, filters)
 
 
-@app.get("/players/{player_id}/stats/street")
+@app.get("/players/{site_name}/{name}/stats/street")
 def get_street_stats(
-    database: Database, player_id: int, filters: Filters
+    database: Database, site_name: str, name: str, filters: Filters
 ) -> list[StreetStats]:
     """Return what one player did on each street."""
-    get_player_or_404(database, player_id)
-    return database.get_street_stats(player_id, filters)
+    player = get_player_or_404(database, site_name, name)
+    return database.get_street_stats(player.player_id, filters)
 
 
-@app.get("/players/{player_id}/stats/timeseries")
+@app.get("/players/{site_name}/{name}/stats/timeseries")
 def get_timeseries(
     database: Database,
-    player_id: int,
+    site_name: str,
+    name: str,
     filters: Filters,
     bucket: Annotated[str, Query(pattern="^(day|week|month)$")] = "day",
 ) -> list[TimeseriesPoint]:
     """Return a player's results per day, week or month."""
-    get_player_or_404(database, player_id)
-    return database.get_timeseries(player_id, filters, bucket=bucket)
+    player = get_player_or_404(database, site_name, name)
+    return database.get_timeseries(player.player_id, filters, bucket=bucket)
 
 
-@app.get("/players/{player_id}/hands")
+@app.get("/players/{site_name}/{name}/hands")
 def get_player_hands(
     database: Database,
-    player_id: int,
+    site_name: str,
+    name: str,
     filters: Filters,
     result: Annotated[str | None, Query(pattern="^(won|lost)$")] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[PlayerHand]:
     """Return the hands a player played, with what they won in each."""
-    get_player_or_404(database, player_id)
+    player = get_player_or_404(database, site_name, name)
     return database.get_player_hands(
-        player_id, filters, result=result, limit=limit, offset=offset
+        player.player_id, filters, result=result, limit=limit, offset=offset
     )
 
 
-@app.get("/players/{player_id}/showdowns")
+@app.get("/players/{site_name}/{name}/showdowns")
 def get_showdowns(
     database: Database,
-    player_id: int,
+    site_name: str,
+    name: str,
     filters: Filters,
     limit: Annotated[int, Query(ge=1, le=500)] = 50,
 ) -> list[ShowdownHand]:
     """Return the hands a player reached showdown in, with their cards."""
-    get_player_or_404(database, player_id)
-    return database.get_showdowns(player_id, filters, limit=limit)
+    player = get_player_or_404(database, site_name, name)
+    return database.get_showdowns(player.player_id, filters, limit=limit)
 
 
-@app.get("/players/{player_id}/preflop-grid")
+@app.get("/players/{site_name}/{name}/preflop-grid")
 def get_preflop_grid(
-    database: Database, player_id: int, filters: Filters
-) -> list[PreflopGridCell]:
-    """Return the 13x13 starting hand grid of a player."""
-    get_player_or_404(database, player_id)
-    return database.get_preflop_grid(player_id, filters)
+    database: Database,
+    site_name: str,
+    name: str,
+    filters: Filters,
+    position: Annotated[str | None, Query()] = None,
+) -> PreflopGrid:
+    """Return the 13x13 starting hand grid of a player, optionally for one position."""
+    player = get_player_or_404(database, site_name, name)
+    return database.get_preflop_grid(player.player_id, filters, position=position)
 
 
-@app.get("/players/{player_id}/vs/{villain_id}")
-def get_matchup(
-    database: Database, player_id: int, villain_id: int, filters: Filters
-) -> Matchup:
-    """Return how a villain plays in the hands a player also played."""
-    get_player_or_404(database, player_id)
-    get_player_or_404(database, villain_id)
-    return database.get_matchup(player_id, villain_id, filters)
+@app.get("/players/{site_name}/{name}/sessions")
+def get_player_sessions(
+    database: Database,
+    site_name: str,
+    name: str,
+    filters: Filters,
+    gap_minutes: Annotated[int, Query(ge=1)] = 30,
+) -> list[Session]:
+    """Return a player's results split into sittings."""
+    player = get_player_or_404(database, site_name, name)
+    return database.get_sessions(player.player_id, filters, gap_minutes=gap_minutes)
+
+
+@app.get("/players/{site_name}/{name}/graph")
+def get_player_graph(
+    database: Database,
+    site_name: str,
+    name: str,
+    filters: Filters,
+    limit: Annotated[int, Query(ge=1, le=100000)] = 5000,
+) -> list[GraphPoint]:
+    """Return a player's cumulative profit curve."""
+    player = get_player_or_404(database, site_name, name)
+    return database.get_graph(player.player_id, filters, limit=limit)
+
+
+@app.get("/players/{site_name}/{name}/leaks")
+def get_player_leaks(
+    database: Database, site_name: str, name: str, filters: Filters
+) -> Leaks:
+    """Return where a player's money goes, by position and by stakes."""
+    player = get_player_or_404(database, site_name, name)
+    return database.get_leaks(player.player_id, filters)
 
 
 # ----- HERO -----
 
 
-@app.get("/hero/{site}/results")
-def get_hero_results(database: Database, site: str, filters: Filters) -> Results:
-    """Return the hero's profit with the error bar of the sample."""
-    hero = get_hero_or_404(database, site)
-    return database.get_results(hero.player_id, filters)
-
-
-@app.get("/hero/{site}/sessions")
-def get_hero_sessions(
-    database: Database,
-    site: str,
-    filters: Filters,
-    gap_minutes: Annotated[int, Query(ge=1)] = 30,
-) -> list[Session]:
-    """Return the hero's results split into sittings."""
-    hero = get_hero_or_404(database, site)
-    return database.get_sessions(
-        hero.player_id, filters, gap_minutes=gap_minutes
-    )
-
-
-@app.get("/hero/{site}/graph")
-def get_hero_graph(
-    database: Database,
-    site: str,
-    filters: Filters,
-    limit: Annotated[int, Query(ge=1, le=100000)] = 5000,
-) -> list[GraphPoint]:
-    """Return the hero's cumulative profit curve."""
-    hero = get_hero_or_404(database, site)
-    return database.get_graph(hero.player_id, filters, limit=limit)
-
-
-@app.get("/hero/{site}/leaks")
-def get_hero_leaks(database: Database, site: str, filters: Filters) -> Leaks:
-    """Return where the hero's money goes, by position and by stakes."""
-    hero = get_hero_or_404(database, site)
-    return database.get_leaks(hero.player_id, filters)
+@app.get("/hero/{site}")
+def get_hero(database: Database, site: str) -> PlayerSummary:
+    """Return the configured hero of a site."""
+    hero_name = SITE_TO_HERO_MAP.get(site.lower())
+    if hero_name is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No hero configured for '{site}'. Set HERO_{site.upper()}.",
+        )
+    return get_player_or_404(database, site, hero_name)
 
 
 if __name__ == "__main__":

@@ -3,8 +3,8 @@ import { useApi } from "../../api/useApi";
 import { getFiltersKey, toApiFilters, useUrlQuery } from "../../lib/filters";
 import { Card } from "../ui/Card";
 import { ErrorNotice } from "../ui/ErrorNotice";
+import { LoadingArea } from "../ui/LoadingArea";
 import { Pager } from "../ui/Pager";
-import { Spinner } from "../ui/Spinner";
 import { HandFilters } from "./HandFilters";
 import { HandTable } from "./HandTable";
 
@@ -28,19 +28,20 @@ export function HandsPanel() {
         onClear={clearFilters}
       />
       <Card>
-        {loading && <Spinner />}
         {error && <ErrorNotice error={error} onRetry={reload} />}
-        {data && (
-          <>
-            <HandTable hands={data} />
-            <Pager
-              offset={offset}
-              limit={PAGE_SIZE}
-              count={data.length}
-              onChange={(next) => setParam("offset", String(next), true)}
-            />
-          </>
-        )}
+        <LoadingArea loading={loading}>
+          {data && (
+            <>
+              <HandTable hands={data} />
+              <Pager
+                offset={offset}
+                limit={PAGE_SIZE}
+                count={data.length}
+                onChange={(next) => setParam("offset", String(next), true)}
+              />
+            </>
+          )}
+        </LoadingArea>
       </Card>
     </div>
   );

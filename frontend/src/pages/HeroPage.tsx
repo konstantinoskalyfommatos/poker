@@ -1,16 +1,27 @@
+import { useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
-import { GraphPanel } from "../components/hero/GraphPanel";
-import { LeaksPanel } from "../components/hero/LeaksPanel";
-import { ResultsPanel } from "../components/hero/ResultsPanel";
-import { SessionsPanel } from "../components/hero/SessionsPanel";
+import type { PlayerSummary } from "../api/types";
+import { useApi } from "../api/useApi";
 import { SitePicker } from "../components/sites/SitePicker";
 import { EmptyNotice } from "../components/ui/EmptyNotice";
+import { ErrorNotice } from "../components/ui/ErrorNotice";
 import { PageHeader } from "../components/ui/PageHeader";
+import { playerPath } from "../lib/playerPath";
 
+/** Resolve the configured hero of a site, then show them on the player page. */
 export function HeroPage() {
   const { site = "" } = useParams();
   const navigate = useNavigate();
+  const query = useApi<PlayerSummary>(
+    site ? `/hero/${encodeURIComponent(site)}` : null,
+  );
+
+  useEffect(() => {
+    if (query.data) {
+      navigate(playerPath(query.data.site_name, query.data.name), { replace: true });
+    }
+  }, [query.data, navigate]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -19,21 +30,21 @@ export function HeroPage() {
         subtitle={site || "Pick a site to see your results"}
         actions={
           <div className="w-56">
-            <SitePicker site={site} onChange={(next) => navigate(`/hero/${next}`)} />
+            <SitePicker
+              site={site}
+              autoSelect
+              onChange={(next) => navigate(`/hero/${encodeURIComponent(next)}`)}
+            />
           </div>
         }
       />
       {site === "" ? (
         <EmptyNotice message="Choose a site above." />
       ) : (
-        <>
-          <ResultsPanel site={site} />
-          <GraphPanel site={site} />
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-            <SessionsPanel site={site} />
-            <LeaksPanel site={site} />
-          </div>
-        </>
+        query.error && <ErrorNotice error={query.error} onRetry={query.reload} />
+      )}
+      {site !== "" && !query.error && !query.data && (
+        <EmptyNotice message="Opening your player page…" />
       )}
     </div>
   );

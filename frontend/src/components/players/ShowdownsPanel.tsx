@@ -3,20 +3,21 @@ import { useApi } from "../../api/useApi";
 import { toApiFilters, useUrlQuery } from "../../lib/filters";
 import { Card } from "../ui/Card";
 import { ErrorNotice } from "../ui/ErrorNotice";
-import { Spinner } from "../ui/Spinner";
+import { LoadingArea } from "../ui/LoadingArea";
 import { ShowdownTable } from "./ShowdownTable";
 
-export function ShowdownsPanel({ playerId }: { playerId: number }) {
+export function ShowdownsPanel({ playerPath }: { playerPath: string }) {
   const { filters } = useUrlQuery();
-  const query = useApi<ShowdownHand[]>(`/players/${playerId}/showdowns`, {
+  const query = useApi<ShowdownHand[]>(`${playerPath}/showdowns`, {
     ...toApiFilters(filters),
     limit: 50,
   });
-  if (query.loading) return <Spinner />;
-  if (query.error) return <ErrorNotice error={query.error} onRetry={query.reload} />;
   return (
     <Card title="Showdowns">
-      <ShowdownTable rows={query.data ?? []} />
+      {query.error && <ErrorNotice error={query.error} onRetry={query.reload} />}
+      <LoadingArea loading={query.loading}>
+        {query.data && <ShowdownTable rows={query.data} />}
+      </LoadingArea>
     </Card>
   );
 }
