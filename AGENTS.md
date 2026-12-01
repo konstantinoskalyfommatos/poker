@@ -42,10 +42,9 @@ frontend/                     # web UI: React 19 + TypeScript + Vite + Tailwind 
 │   │   ├── ui/               # reusable primitives: Card, DataTable, MoneyText, fields...
 │   │   ├── layout/           # Layout (the only place with page colours) + NavBar
 │   │   ├── hands/            # dashboard + hands panels and their views
-│   │   ├── players/          # players list + player detail panels and their views
-│   │   ├── hero/             # hero results, graph, sessions, leaks
+│   │   ├── players/          # player page panels (stats, graph, sessions, leaks) + list
 │   │   └── sites/            # SitePicker: the /sites-backed dropdown used by filters
-│   ├── pages/                # one file per route; layout only, never fetch
+│   ├── pages/                # one file per route; layout + the page's own summary fetch
 │   ├── App.tsx               # <Routes>
 │   └── main.tsx              # createRoot + BrowserRouter
 ├── Dockerfile                # node build stage -> nginx static stage
@@ -64,6 +63,7 @@ AGENTS.md                     # this file
 ```
 
 - `parse_models.py` mirrors https://hh-specs.handhistory.org (version in `SPEC_VERSION`). Change it only together with that spec.
+- A player is addressed by `(site, name)` in the API, not by the database id. The hero is the `HERO_<SITE>` player: `GET /hero/{site}` resolves them, and `PlayerSummary.is_hero` marks them.
 - **All SQL lives in `sqlite_helper.py`.** `api.py` holds only HTTP concerns (routes, 404s, query validation); `SQLiteHelper` holds the connection, the schema, the writes and, under its `# ----- API -----` marker, every read the endpoints use. Never write SQL in a route: add a method to the class and call it.
 - `hand_player_streets` and `hand_player_stats` are views, rebuilt on every `SQLiteHelper()` start: they turn action rows into per player numbers, so every endpoint filters the same way. The API opens its connections with `create_schema=False`; only the app lifespan and `sync.py` build the schema.
 - Money is derived, never stored: `invested` comes from the action amounts (a `Raise` records the total it raises to, and the uncalled part of the biggest contribution is returned), `net` is `player_wins` minus `invested`. Anything that touches this belongs in the view, with a check that the streets still add up to `pots.amount`.

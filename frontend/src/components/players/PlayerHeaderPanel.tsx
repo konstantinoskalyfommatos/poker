@@ -1,10 +1,7 @@
 import type { PlayerSummary } from "../../api/types";
-import { useApi } from "../../api/useApi";
 import { formatDate } from "../../lib/format";
 import { Badge } from "../ui/Badge";
-import { ErrorNotice } from "../ui/ErrorNotice";
 import { MoneyText } from "../ui/MoneyText";
-import { Spinner } from "../ui/Spinner";
 
 const FIGURE_LABEL = "text-[10px] font-medium uppercase tracking-[0.16em] text-slate-500";
 
@@ -16,12 +13,11 @@ function getInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-export function PlayerHeaderPanel({ playerId }: { playerId: number }) {
-  const query = useApi<PlayerSummary>(`/players/${playerId}`);
-  if (query.loading) return <Spinner />;
-  if (query.error) return <ErrorNotice error={query.error} onRetry={query.reload} />;
-  const player = query.data;
-  if (!player) return null;
+export function PlayerHeaderPanel({ player }: { player: PlayerSummary }) {
+  const interval =
+    player.confidence_low === null || player.confidence_high === null
+      ? "—"
+      : `${player.confidence_low.toFixed(1)} … ${player.confidence_high.toFixed(1)}`;
 
   return (
     <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-5 shadow-[0_1px_0_0_rgba(255,255,255,0.04)_inset]">
@@ -34,6 +30,7 @@ export function PlayerHeaderPanel({ playerId }: { playerId: number }) {
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-serif text-2xl tracking-tight text-slate-50">{player.name}</h1>
               <Badge>{player.site_name}</Badge>
+              {player.is_hero && <Badge tone="good">Hero</Badge>}
             </div>
             <p className="text-sm text-slate-400">
               {formatDate(player.first_hand)} – {formatDate(player.last_hand)} ·{" "}
@@ -60,6 +57,10 @@ export function PlayerHeaderPanel({ playerId }: { playerId: number }) {
             <div className="mt-1">
               <MoneyText amount={player.net_bb} unit="bb" />
             </div>
+          </div>
+          <div className="text-right" title="bb/100, needs 2+ hands">
+            <div className={FIGURE_LABEL}>95% interval</div>
+            <div className="mt-1 font-mono text-slate-300 tabular-nums">{interval}</div>
           </div>
         </div>
       </div>

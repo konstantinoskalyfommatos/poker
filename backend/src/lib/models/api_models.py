@@ -96,6 +96,9 @@ class PlayerSummary(BaseModel):
     net: float
     net_bb: float
     net_bb_per_100: float
+    confidence_low: float | None
+    confidence_high: float | None
+    is_hero: bool
 
 
 class HandSummary(BaseModel):
@@ -142,15 +145,11 @@ class PreflopGridCell(BaseModel):
     net_bb_per_100: float
 
 
-class Results(BaseModel):
-    """Overall profit of a player, with the error bar of the sample."""
+class PreflopGrid(BaseModel):
+    """A player's starting hand grid, with the positions they played from."""
 
-    hands: int
-    net: float
-    net_bb: float
-    net_bb_per_100: float
-    confidence_low: float | None
-    confidence_high: float | None
+    positions: list[str]
+    cells: list[PreflopGridCell]
 
 
 class Session(BaseModel):
@@ -188,10 +187,3 @@ class Leaks(BaseModel):
     by_stakes: list[LeakRow]
 
 
-class Matchup(BaseModel):
-    """How one player plays when another one is at the table."""
-
-    hands: int
-    hero_net: float
-    hero_net_bb: float
-    villain: PlayerStats

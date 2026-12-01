@@ -2,7 +2,7 @@ import type { SiteSummary } from "../../api/types";
 import { useApi } from "../../api/useApi";
 import { Card } from "../ui/Card";
 import { ErrorNotice } from "../ui/ErrorNotice";
-import { Spinner } from "../ui/Spinner";
+import { LoadingArea } from "../ui/LoadingArea";
 import { SitesTable } from "./SitesTable";
 
 export function SitesPanel() {
@@ -10,9 +10,10 @@ export function SitesPanel() {
 
   return (
     <Card title="Sites">
-      {loading && <Spinner />}
       {error && <ErrorNotice error={error} onRetry={reload} />}
-      {data && <SitesTable sites={data} />}
+      <LoadingArea loading={loading}>
+        {data && <SitesTable sites={data} />}
+      </LoadingArea>
     </Card>
   );
 }

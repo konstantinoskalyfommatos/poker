@@ -3,7 +3,7 @@ import { useState } from "react";
 import { postJson } from "../api/client";
 import { HealthPanel } from "../components/hands/HealthPanel";
 import { SitesPanel } from "../components/hands/SitesPanel";
-import { SyncButton } from "../components/hero/SyncButton";
+import { SyncButton } from "../components/hands/SyncButton";
 import { PageHeader } from "../components/ui/PageHeader";
 
 export function DashboardPage() {

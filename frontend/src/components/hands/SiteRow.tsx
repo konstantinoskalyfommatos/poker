@@ -5,7 +5,7 @@ import { formatCount, formatDate } from "../../lib/format";
 
 export function SiteRow({ site }: { site: SiteSummary }) {
   return (
-    <tr className="border-b border-white/[0.04] transition-colors last:border-0 hover:bg-white/[0.03]">
+    <tr className="border-b border-white/[0.04] last:border-0">
       <td className="py-2.5 font-medium text-slate-100">{site.site_name}</td>
       <td className="py-2.5 text-right font-mono tabular-nums text-slate-300">
         {formatCount(site.hands)}

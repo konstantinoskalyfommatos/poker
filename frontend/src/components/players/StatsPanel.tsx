@@ -6,8 +6,8 @@ import { PercentText } from "../ui/PercentText";
 import { Spinner } from "../ui/Spinner";
 import { StatsGrid, type StatItem } from "../ui/StatTile";
 
-export function StatsPanel({ playerId }: { playerId: number }) {
-  const query = useApi<PlayerStats>(`/players/${playerId}/stats`);
+export function StatsPanel({ playerPath }: { playerPath: string }) {
+  const query = useApi<PlayerStats>(`${playerPath}/stats`);
   if (query.loading) return <Spinner />;
   if (query.error) return <ErrorNotice error={query.error} onRetry={query.reload} />;
   const stats = query.data;

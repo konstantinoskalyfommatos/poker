@@ -4,7 +4,7 @@ import { getFiltersKey, toApiFilters, useUrlQuery } from "../../lib/filters";
 import { HandFilters } from "../hands/HandFilters";
 import { Card } from "../ui/Card";
 import { ErrorNotice } from "../ui/ErrorNotice";
-import { Spinner } from "../ui/Spinner";
+import { LoadingArea } from "../ui/LoadingArea";
 import { PlayerTable } from "./PlayerTable";
 
 const LIMIT = 50;
@@ -27,9 +27,10 @@ export function PlayersPanel() {
         onClear={clearFilters}
       />
       <Card title="Players">
-        {query.loading && <Spinner />}
         {query.error && <ErrorNotice error={query.error} onRetry={query.reload} />}
-        {query.data && <PlayerTable players={query.data} />}
+        <LoadingArea loading={query.loading}>
+          {query.data && <PlayerTable players={query.data} />}
+        </LoadingArea>
       </Card>
     </div>
   );

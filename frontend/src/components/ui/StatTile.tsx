@@ -8,7 +8,7 @@ export interface StatItem {
 
 export function StatTile({ label, value, hint }: StatItem) {
   return (
-    <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-3 transition-colors hover:border-emerald-400/25 hover:bg-emerald-400/[0.04]">
+    <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-3">
       <div className="text-[10px] font-medium uppercase tracking-[0.16em] text-slate-500">
         {label}
       </div>

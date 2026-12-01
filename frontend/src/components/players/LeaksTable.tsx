@@ -21,7 +21,7 @@ export function LeaksTable({ title, rows }: { title: string; rows: LeakRow[] }) 
         rows={rows}
         rowKey={(row) => row.label}
         renderRow={(row) => (
-          <tr className="border-b border-white/[0.04] transition-colors last:border-0 hover:bg-white/[0.03]">
+          <tr className="border-b border-white/[0.04] last:border-0">
             <td className="py-2.5 font-medium text-slate-200">{row.label}</td>
             <td className="py-2.5 text-right font-mono tabular-nums">{row.hands}</td>
             <td className="py-2.5 text-right font-mono tabular-nums">
